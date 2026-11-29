@@ -9,7 +9,7 @@ A glass-style system monitor that lives in your Mac's menu bar.
 - **Top processes:** the top 5 apps by CPU or memory, with a button to quit each one.
 - **Speed test:** measures your real internet speed with macOS's built-in `networkQuality` tool.
 - **Heat alerts:** optional notification when your Mac runs hot.
-- **Customize:** 5 themes (including Monochrome), compact mode, update interval, launch at login.
+- **Customize:** 5 themes (including Monochrome), compact mode, update interval, speed unit (MB/s by default, or Mb/s, KB/s), launch at login.
 
 **Requires:** macOS 14 (Sonoma) or later. Works on Apple Silicon and Intel Macs.
 

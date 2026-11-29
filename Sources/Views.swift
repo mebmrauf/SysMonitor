@@ -5,12 +5,23 @@ import ServiceManagement
 // MARK: - Formatting & themes
 
 func bytes(_ b: Double) -> String { ByteCountFormatter.string(fromByteCount: Int64(b), countStyle: .binary) }
-func mbps(_ bitsPerSec: Double) -> String { String(format: "%.1f", bitsPerSec / 1_000_000) }
-func shortRate(_ b: Double) -> String {
-    if b >= 1e6 { return String(format: "%.1fM", b / 1e6) }
-    if b >= 1e3 { return String(format: "%.0fK", b / 1e3) }
-    return String(format: "%.0fB", b)
+/// Splits a rate in bytes/sec into (number, unit) using the user's chosen unit (default MB/s).
+func rateParts(_ bytesPerSec: Double) -> (String, String) {
+    let unit = UserDefaults.standard.string(forKey: "speedUnit") ?? "MBps"
+    let value: Double, label: String
+    switch unit {
+    case "Mbps": value = bytesPerSec * 8 / 1e6; label = "Mb/s"
+    case "KBps": value = bytesPerSec / 1e3; label = "KB/s"
+    default:     value = bytesPerSec / 1e6; label = "MB/s"
+    }
+    let num = value < 10 ? String(format: "%.2f", value) : value < 100 ? String(format: "%.1f", value) : String(format: "%.0f", value)
+    return (num, label)
 }
+func formatRate(_ bytesPerSec: Double) -> String {
+    let p = rateParts(bytesPerSec)
+    return "\(p.0) \(p.1)"
+}
+let speedUnits: [(key: String, label: String)] = [("MBps", "MB/s"), ("Mbps", "Mb/s"), ("KBps", "KB/s")]
 
 struct Theme {
     let a: [Color]   // CPU / primary
@@ -154,6 +165,7 @@ struct Pill: View {
 
 struct NetworkCard: View {
     @ObservedObject var m: Monitor
+    @AppStorage("speedUnit") var unitPref = "MBps"  // re-render when unit changes
     let th: Theme
     let compact: Bool
     var body: some View {
@@ -171,8 +183,8 @@ struct NetworkCard: View {
                 }
             }
             HStack(spacing: 8) {
-                Pill(icon: "arrow.down", text: "\(bytes(s.down))/s", color: th.a[0])
-                Pill(icon: "arrow.up", text: "\(bytes(s.up))/s", color: th.b[1])
+                Pill(icon: "arrow.down", text: formatRate(s.down), color: th.a[0])
+                Pill(icon: "arrow.up", text: formatRate(s.up), color: th.b[1])
             }
             if !compact {
                 LineChart(series: [m.downHistory, m.upHistory], colors: [th.a, th.b],
@@ -181,7 +193,7 @@ struct NetworkCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                     infoRow("Local IP", m.localIP ?? "—")
                     infoRow("Public IP", m.publicIP ?? "—")
-                    if let r = m.wifiRate { infoRow("Link speed", String(format: "%.0f Mbps", r)) }
+                    if let r = m.wifiRate { infoRow("Link speed", formatRate(r * 1e6 / 8)) }
                 }
             }
         }.glass()
@@ -284,6 +296,7 @@ struct ProcessCard: View {
 
 struct SpeedTestCard: View {
     @ObservedObject var m: Monitor
+    @AppStorage("speedUnit") var unitPref = "MBps"  // re-render when unit changes
     let th: Theme
     var body: some View {
         VStack(spacing: 10) {
@@ -305,20 +318,20 @@ struct SpeedTestCard: View {
                 }
             case .done(let d, let u, let rtt):
                 HStack(spacing: 8) {
-                    result("arrow.down", mbps(d), "Mbps", th.a[0])
-                    result("arrow.up", mbps(u), "Mbps", th.b[1])
-                    if let r = rtt { result("timer", String(format: "%.0f", r), "ms", .mint) }
+                    result("arrow.down", rateParts(d / 8), th.a[0])
+                    result("arrow.up", rateParts(u / 8), th.b[1])
+                    if let r = rtt { result("timer", (String(format: "%.0f", r), "ms"), .mint) }
                 }
             case .failed(let msg):
                 Text(msg).font(.system(size: 10.5, design: .rounded)).foregroundStyle(.red)
             }
         }.glass()
     }
-    func result(_ icon: String, _ v: String, _ unit: String, _ c: Color) -> some View {
+    func result(_ icon: String, _ p: (String, String), _ c: Color) -> some View {
         VStack(spacing: 2) {
             Image(systemName: icon).font(.system(size: 10, weight: .bold)).foregroundStyle(c)
-            Text(v).font(.system(size: 18, weight: .semibold, design: .rounded)).monospacedDigit()
-            Text(unit).font(.system(size: 9.5, design: .rounded)).foregroundStyle(.secondary)
+            Text(p.0).font(.system(size: 18, weight: .semibold, design: .rounded)).monospacedDigit()
+            Text(p.1).font(.system(size: 9.5, design: .rounded)).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity)
     }
 }
@@ -328,6 +341,7 @@ struct SettingsCard: View {
     @AppStorage("theme") var themeName = "ocean"
     @AppStorage("compact") var compact = false
     @AppStorage("interval") var interval = 2.0
+    @AppStorage("speedUnit") var speedUnit = "MBps"
     @AppStorage("tempAlerts") var tempAlerts = false
     @AppStorage("tempThreshold") var tempThreshold = 90.0
     var body: some View {
@@ -347,6 +361,13 @@ struct SettingsCard: View {
                 }
             }
             Toggle("Compact mode", isOn: $compact)
+            HStack {
+                Text("Speed unit").font(.system(size: 11, design: .rounded))
+                Spacer()
+                Picker("", selection: $speedUnit) {
+                    ForEach(speedUnits, id: \.key) { Text($0.label).tag($0.key) }
+                }.pickerStyle(.segmented).labelsHidden().frame(width: 150)
+            }
             HStack {
                 Text("Update every").font(.system(size: 11, design: .rounded))
                 Spacer()
@@ -462,8 +483,8 @@ struct MenuBarLabelView: View {
                       maxValue: netScale(down, up))
                 .frame(width: 32, height: 13)
             VStack(alignment: .leading, spacing: -1) {
-                Text("↓ \(shortRate(d))").frame(width: 42, alignment: .leading)
-                Text("↑ \(shortRate(u))").frame(width: 42, alignment: .leading)
+                Text("↓ \(formatRate(d))").frame(width: 66, alignment: .leading)
+                Text("↑ \(formatRate(u))").frame(width: 66, alignment: .leading)
             }
             .font(.system(size: 9, weight: .medium, design: .rounded).monospacedDigit())
         }
