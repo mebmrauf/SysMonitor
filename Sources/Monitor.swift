@@ -53,7 +53,10 @@ final class Monitor: ObservableObject {
     private var lastAlert = Date.distantPast
 
     init() {
-        update()
+        _ = readCPU()
+        prevNet = readNet()
+        lastTime = Date()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.update() }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.onTick() }
     }
 
@@ -123,7 +126,10 @@ final class Monitor: ObservableObject {
         }
         let total = Double(ProcessInfo.processInfo.physicalMemory)
         guard r == KERN_SUCCESS else { return (0, total) }
-        let used = Double(stats.active_count + stats.wire_count + stats.compressor_page_count) * Double(vm_kernel_page_size)
+        // Matches Activity Monitor's "Memory Used": App Memory + Wired + Compressed
+        let appPages = max(0, Int64(stats.internal_page_count) - Int64(stats.purgeable_count))
+        let usedPages = Double(appPages) + Double(stats.wire_count) + Double(stats.compressor_page_count)
+        let used = usedPages * Double(vm_kernel_page_size)
         return (min(used, total), total)
     }
 
