@@ -3,8 +3,8 @@
 A glass-style system monitor that lives in your Mac's menu bar.
 
 - **Menu bar:** a live mini graph with download and upload speed.
-- **CPU and memory:** animated rings plus a CPU history graph.
-- **Network:** speed graph, local and public IP, Wi-Fi signal and link speed.
+- **CPU and memory:** animated rings.
+- **Network:** live upload/download speeds, local and public IP, Wi-Fi link speed and signal strength.
 - **Temperature:** hottest sensor, heat status, and fan speed on Macs that have fans.
 - **Top processes:** the top 5 apps by CPU or memory, with a button to quit each one.
 - **Speed test:** measures your real internet speed with macOS's built-in `networkQuality` tool.
@@ -62,7 +62,6 @@ cp -R build/SysMonitor.app /Applications/
 - **Public IP:** the app looks up your public IP address from `api.ipify.org` about every 10 minutes. Nothing else is sent anywhere.
 - **Speed test:** uses Apple's servers through macOS's `networkQuality` tool, only when you press **Run test**.
 - **Temperature:** read from macOS system sensors in an unofficial way, so it is best-effort and may stop working after a macOS update. Fan speed only shows on Macs with fans.
-- **Wi-Fi name:** macOS hides it without location permission, so it may show as "Wi-Fi".
 - **Quit button on processes:** sends a normal quit signal. Unsaved work in that app may be lost.
 
 ## Uninstall

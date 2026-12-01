@@ -177,7 +177,9 @@ struct NetworkCard: View {
                 if let r = m.wifiRSSI {
                     HStack(spacing: 4) {
                         Image(systemName: "wifi", variableValue: min(max(Double(r + 90) / 50, 0.1), 1)).font(.system(size: 11))
-                        Text(m.wifiSSID ?? "Wi-Fi").font(.system(size: 10, design: .rounded))
+                        if let rate = m.wifiRate {
+                            Text(formatRate(rate * 1e6 / 8)).font(.system(size: 10, design: .rounded).monospacedDigit())
+                        }
                         Text("\(r) dBm").font(.system(size: 10, design: .rounded)).foregroundStyle(.secondary)
                     }
                 }
@@ -187,13 +189,9 @@ struct NetworkCard: View {
                 Pill(icon: "arrow.up", text: formatRate(s.up), color: th.b[1])
             }
             if !compact {
-                LineChart(series: [m.downHistory, m.upHistory], colors: [th.a, th.b],
-                          maxValue: netScale(m.downHistory, m.upHistory))
-                    .frame(height: 38)
                 VStack(alignment: .leading, spacing: 3) {
                     infoRow("Local IP", m.localIP ?? "—")
                     infoRow("Public IP", m.publicIP ?? "—")
-                    if let r = m.wifiRate { infoRow("Link speed", formatRate(r * 1e6 / 8)) }
                 }
             }
         }.glass()
@@ -434,10 +432,6 @@ struct ContentView: View {
                         HStack(spacing: 10) {
                             Ring(title: "CPU", value: s.cpu, sub: "\(ProcessInfo.processInfo.activeProcessorCount) cores", colors: th.a)
                             Ring(title: "Memory", value: s.memUsed / s.memTotal, sub: "\(bytes(s.memUsed)) used", colors: th.b)
-                        }
-                        if !compact {
-                            LineChart(series: [m.cpuHistory], colors: [th.a], maxValue: 1)
-                                .frame(height: 34).glass(14)
                         }
                         NetworkCard(m: m, th: th, compact: compact)
                         TemperatureCard(m: m, th: th)

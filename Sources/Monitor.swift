@@ -28,7 +28,6 @@ final class Monitor: ObservableObject {
     static let histLen = 40
 
     @Published var s = Stats()
-    @Published var cpuHistory = [Double](repeating: 0, count: histLen)
     @Published var downHistory = [Double](repeating: 0, count: histLen)
     @Published var upHistory = [Double](repeating: 0, count: histLen)
     @Published var temp: Double? = nil
@@ -39,7 +38,6 @@ final class Monitor: ObservableObject {
     @Published var localIP: String? = nil
     @Published var publicIP: String? = nil
     @Published var wifiRSSI: Int? = nil
-    @Published var wifiSSID: String? = nil
     @Published var wifiRate: Double? = nil
     @Published var test: SpeedTest = .idle
     @Published var loginEnabled = false
@@ -81,7 +79,7 @@ final class Monitor: ObservableObject {
         }
         prevNet = net
         s = n
-        push(&cpuHistory, n.cpu); push(&downHistory, n.down); push(&upHistory, n.up)
+        push(&downHistory, n.down); push(&upHistory, n.up)
 
         temp = SMC.shared.temperature()
         fans = SMC.shared.fans()
@@ -154,7 +152,6 @@ final class Monitor: ObservableObject {
         let iface = CWWiFiClient.shared().interface()
         let rssi = iface?.rssiValue() ?? 0
         wifiRSSI = rssi == 0 ? nil : rssi
-        wifiSSID = iface?.ssid()
         let rate = iface?.transmitRate() ?? 0
         wifiRate = rate > 0 ? rate : nil
 
@@ -265,21 +262,32 @@ final class Monitor: ObservableObject {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/bin/networkQuality")
-            p.arguments = ["-c", "-M", "20"]
+            p.arguments = ["-c", "-s", "-M", "20"]
             let out = Pipe()
+            let err = Pipe()
             p.standardOutput = out
-            p.standardError = Pipe()
+            p.standardError = err
             var result: SpeedTest
             do {
                 try p.run()
                 let data = out.fileHandleForReading.readDataToEndOfFile()
+                let errData = err.fileHandleForReading.readDataToEndOfFile()
                 p.waitUntilExit()
-                if let j = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                // Trim any non-JSON prefix just in case
+                let jsonData: Data
+                if let idx = data.firstIndex(of: UInt8(ascii: "{")) {
+                    jsonData = data[idx...]
+                } else {
+                    jsonData = data
+                }
+                if let j = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
                    let dl = (j["dl_throughput"] as? NSNumber)?.doubleValue,
-                   let ul = (j["ul_throughput"] as? NSNumber)?.doubleValue {
+                   let ul = (j["ul_throughput"] as? NSNumber)?.doubleValue,
+                   dl > 0 || ul > 0 {
                     result = .done(down: dl, up: ul, rtt: (j["base_rtt"] as? NSNumber)?.doubleValue)
                 } else {
-                    result = .failed("No result. Check your connection.")
+                    let msg = String(decoding: errData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                    result = .failed(msg.isEmpty ? "No result. Check your connection." : msg)
                 }
             } catch {
                 result = .failed("Test failed: \(error.localizedDescription)")
